@@ -10,7 +10,11 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Surface
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -24,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.mayagem.android.data.backup.BackupManager
 import com.mayagem.android.data.memory.YaadeinStore
@@ -35,7 +40,9 @@ import com.mayagem.android.features.rea.ReaInspector
 import com.mayagem.android.features.skills.SkillsManager
 import com.mayagem.android.services.MayaForegroundService
 import com.mayagem.android.services.VoiceMicEngine
+import com.mayagem.android.ui.components.MayaDrawerContent
 import com.mayagem.android.ui.components.VoiceListeningOverlay
+import com.mayagem.android.ui.screens.AboutLanguageScreen
 import com.mayagem.android.ui.screens.AccessibilityScreen
 import com.mayagem.android.ui.screens.AdvancedScreen
 import com.mayagem.android.ui.screens.AppLockScreen
@@ -46,22 +53,32 @@ import com.mayagem.android.ui.screens.ChatScreen
 import com.mayagem.android.ui.screens.ChehreScreen
 import com.mayagem.android.ui.screens.ConnectorsScreen
 import com.mayagem.android.ui.screens.CraftAnythingScreen
+import com.mayagem.android.ui.screens.DrivingModeScreen
 import com.mayagem.android.ui.screens.EmailMessagesScreen
 import com.mayagem.android.ui.screens.EventTriggersScreen
+import com.mayagem.android.ui.screens.FaceLockWatchmanScreen
+import com.mayagem.android.ui.screens.GameZoneScreen
 import com.mayagem.android.ui.screens.GroupsReportsScreen
 import com.mayagem.android.ui.screens.HomeScreen
+import com.mayagem.android.ui.screens.MayaRulesScreen
 import com.mayagem.android.ui.screens.McpHubScreen
 import com.mayagem.android.ui.screens.NotificationsScreen
 import com.mayagem.android.ui.screens.OnboardingScreen
 import com.mayagem.android.ui.screens.OptionalApisScreen
+import com.mayagem.android.ui.screens.PatternCalibratorScreen
+import com.mayagem.android.ui.screens.PcPhoneRelayScreen
 import com.mayagem.android.ui.screens.PermissionsScreen
+import com.mayagem.android.ui.screens.PersonaScreen
 import com.mayagem.android.ui.screens.PersonalGeminiScreen
+import com.mayagem.android.ui.screens.PrivacyPolicyScreen
 import com.mayagem.android.ui.screens.ReaInspectorScreen
 import com.mayagem.android.ui.screens.SecretSettingsScreen
 import com.mayagem.android.ui.screens.SettingsHubScreen
 import com.mayagem.android.ui.screens.SkillsScreen
 import com.mayagem.android.ui.screens.SocialMediaScreen
 import com.mayagem.android.ui.screens.SosKhoyaScreen
+import com.mayagem.android.ui.screens.SplashScreen
+import com.mayagem.android.ui.screens.StudyModeScreen
 import com.mayagem.android.ui.screens.SubAgentsTypingScreen
 import com.mayagem.android.ui.screens.ThemeAppearanceScreen
 import com.mayagem.android.ui.screens.VoiceEngineScreen
@@ -131,6 +148,9 @@ fun MayaGemAppRoot() {
     }
 
     val navController = rememberNavController()
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
+    val navBackStack by navController.currentBackStackEntryAsState()
+    val currentRoute = navBackStack?.destination?.route ?: "splash"
 
     val toggleMic: () -> Unit = {
         if (micState.isListening) {
@@ -151,125 +171,157 @@ fun MayaGemAppRoot() {
         }
     }
 
-    LaunchedEffect(settings.onboardingCompleted) {
-        if (settings.onboardingCompleted && navController.currentDestination?.route == "onboarding") {
-            navController.navigate("home") {
-                popUpTo("onboarding") { inclusive = true }
-            }
-        }
-    }
-
     MayaGemTheme(darkTheme = settings.darkMode) {
-        Surface(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                NavHost(
-                    navController = navController,
-                    startDestination = if (settings.onboardingCompleted) "home" else "onboarding"
-                ) {
-                    composable("onboarding") {
-                        OnboardingScreen(
-                            onFinish = {
-                                updateSettings { it.copy(onboardingCompleted = true) }
-                                navController.navigate("home") {
-                                    popUpTo("onboarding") { inclusive = true }
-                                }
-                            }
-                        )
-                    }
-
-                    composable("home") {
-                        HomeScreen(
-                            settings = settings,
-                            mcpCount = mcpServers.count { it.enabled },
-                            skillsCount = skills.count { it.enabled },
-                            isListening = micState.isListening,
-                            onMicClick = toggleMic,
-                            onNavigate = { r -> navController.navigate(r) { launchSingleTop = true } },
-                            onOpenChat = { navController.navigate("chat") },
-                            onOpenSettings = { navController.navigate("settings") },
-                            onOpenCraft = { navController.navigate("hub/craft") },
-                            onOpenMcp = { navController.navigate("hub/mcp") },
-                            onOpenSkills = { navController.navigate("hub/skills") },
-                            onOpenRea = { navController.navigate("hub/rea") }
-                        )
-                    }
-
-                    composable("chat") {
-                        ChatScreen(
-                            settings = settings,
-                            memories = memories,
-                            activeSkills = skills.filter { it.enabled },
-                            mcpTools = mcpTools,
-                            isListening = micState.isListening,
-                            voicePromptToSend = pendingVoicePrompt,
-                            onVoicePromptConsumed = { pendingVoicePrompt = null },
-                            onMicClick = toggleMic,
-                            onNavigate = { r -> navController.navigate(r) { launchSingleTop = true } },
-                            onOpenSettings = { navController.navigate("settings") },
-                            onOpenEventTriggers = { navController.navigate("settings/event_triggers") }
-                        )
-                    }
-
-                    composable("hub/craft") {
-                        CraftAnythingScreen(craftManager, settings) { navController.popBackStack() }
-                    }
-                    composable("hub/mcp") {
-                        McpHubScreen(mcpManager) { navController.popBackStack() }
-                    }
-                    composable("hub/skills") {
-                        SkillsScreen(skillsManager) { navController.popBackStack() }
-                    }
-                    composable("hub/rea") {
-                        ReaInspectorScreen(
-                            rea = reaInspector,
-                            onAskMayaAudit = { summary ->
-                                pendingVoicePrompt = summary
-                                navController.navigate("chat") { launchSingleTop = true }
-                            },
-                            onBack = { navController.popBackStack() }
-                        )
-                    }
-
-                    composable("settings") {
-                        SettingsHubScreen(
-                            onBack = { navController.popBackStack() },
-                            onNavigate = { route -> navController.navigate(route) }
-                        )
-                    }
-
-                    composable("settings/personal") { PersonalGeminiScreen(settings, updateSettings) { navController.popBackStack() } }
-                    composable("settings/theme") { ThemeAppearanceScreen(settings, updateSettings) { navController.popBackStack() } }
-                    composable("settings/chehre") { ChehreScreen(settings, updateSettings) { navController.popBackStack() } }
-                    composable("settings/behaviour") { BehaviourScreen(settings, updateSettings) { navController.popBackStack() } }
-                    composable("settings/voice_engine") { VoiceEngineScreen(settings, updateSettings) { navController.popBackStack() } }
-                    composable("settings/voice_guardian") { VoiceGuardianScreen(settings, updateSettings) { navController.popBackStack() } }
-                    composable("settings/event_triggers") { EventTriggersScreen(settings, updateSettings) { navController.popBackStack() } }
-                    composable("settings/social_media") { SocialMediaScreen(settings, updateSettings) { navController.popBackStack() } }
-                    composable("settings/yaadein") { YaadeinScreen(yaadein) { navController.popBackStack() } }
-                    composable("settings/sub_agents") { SubAgentsTypingScreen(settings, updateSettings) { navController.popBackStack() } }
-                    composable("settings/groups_reports") { GroupsReportsScreen(settings, updateSettings) { navController.popBackStack() } }
-                    composable("settings/connectors") { ConnectorsScreen(settings, updateSettings) { navController.popBackStack() } }
-                    composable("settings/email_messages") { EmailMessagesScreen(settings, updateSettings) { navController.popBackStack() } }
-                    composable("settings/optional_apis") { OptionalApisScreen(settings, updateSettings) { navController.popBackStack() } }
-                    composable("settings/notifications") { NotificationsScreen(settings, updateSettings) { navController.popBackStack() } }
-                    composable("settings/accessibility") { AccessibilityScreen { navController.popBackStack() } }
-                    composable("settings/permissions") { PermissionsScreen { navController.popBackStack() } }
-                    composable("settings/app_lock") { AppLockScreen(settings, updateSettings) { navController.popBackStack() } }
-                    composable("settings/sos_khoya") { SosKhoyaScreen(settings, updateSettings) { navController.popBackStack() } }
-                    composable("settings/secret") { SecretSettingsScreen(settings, updateSettings) { navController.popBackStack() } }
-                    composable("settings/battery_saver") { BatterySaverScreen(settings, updateSettings) { navController.popBackStack() } }
-                    composable("settings/backup_restore") { BackupRestoreScreen(backupManager) { navController.popBackStack() } }
-                    composable("settings/advanced") { AdvancedScreen({ r -> navController.navigate(r) }) { navController.popBackStack() } }
+        ModalNavigationDrawer(
+            drawerState = drawerState,
+            gesturesEnabled = currentRoute != "splash" && currentRoute != "onboarding",
+            drawerContent = {
+                ModalDrawerSheet {
+                    MayaDrawerContent(
+                        currentRoute = currentRoute,
+                        persona = settings.persona,
+                        onNavigate = { route ->
+                            scope.launch { drawerState.close() }
+                            navController.navigate(route) { launchSingleTop = true }
+                        }
+                    )
                 }
+            }
+        ) {
+            Surface(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    NavHost(
+                        navController = navController,
+                        startDestination = "splash"
+                    ) {
+                        composable("splash") {
+                            SplashScreen(
+                                onFinished = {
+                                    val dest = if (settings.onboardingCompleted) "home" else "onboarding"
+                                    navController.navigate(dest) {
+                                        popUpTo("splash") { inclusive = true }
+                                    }
+                                }
+                            )
+                        }
 
-                if (micState.isListening || micState.error != null) {
-                    Box(modifier = Modifier.align(Alignment.Center)) {
-                        VoiceListeningOverlay(
-                            partialText = micState.partialText,
-                            errorText = micState.error,
-                            onStop = { voiceMic.stopListening() },
-                            onDismiss = { voiceMic.clearResult() }
-                        )
+                        composable("onboarding") {
+                            OnboardingScreen(
+                                onFinish = {
+                                    updateSettings { it.copy(onboardingCompleted = true) }
+                                    navController.navigate("home") {
+                                        popUpTo("onboarding") { inclusive = true }
+                                    }
+                                }
+                            )
+                        }
+
+                        composable("home") {
+                            HomeScreen(
+                                settings = settings,
+                                mcpCount = mcpServers.count { it.enabled },
+                                skillsCount = skills.count { it.enabled },
+                                isListening = micState.isListening,
+                                onMicClick = toggleMic,
+                                onNavigate = { r -> navController.navigate(r) { launchSingleTop = true } },
+                                onOpenChat = { navController.navigate("chat") },
+                                onOpenSettings = { navController.navigate("settings") },
+                                onOpenCraft = { navController.navigate("hub/craft") },
+                                onOpenMcp = { navController.navigate("hub/mcp") },
+                                onOpenSkills = { navController.navigate("hub/skills") },
+                                onOpenRea = { navController.navigate("hub/rea") }
+                            )
+                        }
+
+                        composable("chat") {
+                            ChatScreen(
+                                settings = settings,
+                                memories = memories,
+                                activeSkills = skills.filter { it.enabled },
+                                mcpTools = mcpTools,
+                                isListening = micState.isListening,
+                                voicePromptToSend = pendingVoicePrompt,
+                                onVoicePromptConsumed = { pendingVoicePrompt = null },
+                                onMicClick = toggleMic,
+                                onNavigate = { r -> navController.navigate(r) { launchSingleTop = true } },
+                                onOpenSettings = { navController.navigate("settings") },
+                                onOpenDrawer = { scope.launch { drawerState.open() } },
+                                onOpenEventTriggers = { navController.navigate("settings/event_triggers") }
+                            )
+                        }
+
+                        composable("hub/craft") {
+                            CraftAnythingScreen(craftManager, settings) { navController.popBackStack() }
+                        }
+                        composable("hub/mcp") {
+                            McpHubScreen(mcpManager) { navController.popBackStack() }
+                        }
+                        composable("hub/skills") {
+                            SkillsScreen(skillsManager) { navController.popBackStack() }
+                        }
+                        composable("hub/rea") {
+                            ReaInspectorScreen(
+                                rea = reaInspector,
+                                onAskMayaAudit = { summary ->
+                                    pendingVoicePrompt = summary
+                                    navController.navigate("chat") { launchSingleTop = true }
+                                },
+                                onBack = { navController.popBackStack() }
+                            )
+                        }
+
+                        composable("settings") {
+                            SettingsHubScreen(
+                                onBack = { navController.popBackStack() },
+                                onNavigate = { route -> navController.navigate(route) }
+                            )
+                        }
+
+                        composable("maya/persona") { PersonaScreen(settings, updateSettings) { navController.popBackStack() } }
+                        composable("maya/games") { GameZoneScreen { navController.popBackStack() } }
+                        composable("maya/study") { StudyModeScreen { navController.popBackStack() } }
+                        composable("maya/driving") { DrivingModeScreen(settings, updateSettings) { navController.popBackStack() } }
+                        composable("maya/facelock") { FaceLockWatchmanScreen(settings, updateSettings) { navController.popBackStack() } }
+                        composable("maya/pattern") { PatternCalibratorScreen(settings, updateSettings) { navController.popBackStack() } }
+                        composable("maya/rules") { MayaRulesScreen(settings, updateSettings) { navController.popBackStack() } }
+                        composable("maya/pc_relay") { PcPhoneRelayScreen(settings, updateSettings) { navController.popBackStack() } }
+                        composable("maya/about") { AboutLanguageScreen(settings, updateSettings) { navController.popBackStack() } }
+                        composable("maya/privacy") { PrivacyPolicyScreen { navController.popBackStack() } }
+
+                        composable("settings/personal") { PersonalGeminiScreen(settings, updateSettings) { navController.popBackStack() } }
+                        composable("settings/theme") { ThemeAppearanceScreen(settings, updateSettings) { navController.popBackStack() } }
+                        composable("settings/chehre") { ChehreScreen(settings, updateSettings) { navController.popBackStack() } }
+                        composable("settings/behaviour") { BehaviourScreen(settings, updateSettings) { navController.popBackStack() } }
+                        composable("settings/voice_engine") { VoiceEngineScreen(settings, updateSettings) { navController.popBackStack() } }
+                        composable("settings/voice_guardian") { VoiceGuardianScreen(settings, updateSettings) { navController.popBackStack() } }
+                        composable("settings/event_triggers") { EventTriggersScreen(settings, updateSettings) { navController.popBackStack() } }
+                        composable("settings/social_media") { SocialMediaScreen(settings, updateSettings) { navController.popBackStack() } }
+                        composable("settings/yaadein") { YaadeinScreen(yaadein) { navController.popBackStack() } }
+                        composable("settings/sub_agents") { SubAgentsTypingScreen(settings, updateSettings) { navController.popBackStack() } }
+                        composable("settings/groups_reports") { GroupsReportsScreen(settings, updateSettings) { navController.popBackStack() } }
+                        composable("settings/connectors") { ConnectorsScreen(settings, updateSettings) { navController.popBackStack() } }
+                        composable("settings/email_messages") { EmailMessagesScreen(settings, updateSettings) { navController.popBackStack() } }
+                        composable("settings/optional_apis") { OptionalApisScreen(settings, updateSettings) { navController.popBackStack() } }
+                        composable("settings/notifications") { NotificationsScreen(settings, updateSettings) { navController.popBackStack() } }
+                        composable("settings/accessibility") { AccessibilityScreen { navController.popBackStack() } }
+                        composable("settings/permissions") { PermissionsScreen { navController.popBackStack() } }
+                        composable("settings/app_lock") { AppLockScreen(settings, updateSettings) { navController.popBackStack() } }
+                        composable("settings/sos_khoya") { SosKhoyaScreen(settings, updateSettings) { navController.popBackStack() } }
+                        composable("settings/secret") { SecretSettingsScreen(settings, updateSettings) { navController.popBackStack() } }
+                        composable("settings/battery_saver") { BatterySaverScreen(settings, updateSettings) { navController.popBackStack() } }
+                        composable("settings/backup_restore") { BackupRestoreScreen(backupManager) { navController.popBackStack() } }
+                        composable("settings/advanced") { AdvancedScreen({ r -> navController.navigate(r) }) { navController.popBackStack() } }
+                    }
+
+                    if (micState.isListening || micState.error != null) {
+                        Box(modifier = Modifier.align(Alignment.Center)) {
+                            VoiceListeningOverlay(
+                                partialText = micState.partialText,
+                                errorText = micState.error,
+                                onStop = { voiceMic.stopListening() },
+                                onDismiss = { voiceMic.clearResult() }
+                            )
+                        }
                     }
                 }
             }

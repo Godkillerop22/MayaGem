@@ -528,3 +528,70 @@ fun VoiceListeningOverlay(
         }
     }
 }
+
+
+@Composable
+fun MayaDrawerContent(
+    currentRoute: String,
+    persona: String,
+    onNavigate: (String) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .width(290.dp)
+            .background(MayaColors.NeuBg)
+            .padding(16.dp)
+    ) {
+        Text("MayaGem", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = MayaColors.TextPrimary)
+        Text("Persona: $persona • v1.0", fontSize = 12.sp, color = MayaColors.BlueEnd)
+        Spacer(Modifier.height(14.dp))
+
+        Text("HOME", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MayaColors.TextSecondary)
+        Spacer(Modifier.height(6.dp))
+        DrawerRow("Home", currentRoute == "home") { onNavigate("home") }
+        DrawerRow("Maya Chat", currentRoute == "chat") { onNavigate("chat") }
+        DrawerRow("Persona ($persona)", currentRoute == "maya/persona") { onNavigate("maya/persona") }
+
+        Spacer(Modifier.height(12.dp))
+        Text("KAAM-KAAJ & ANTIGEM", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MayaColors.TextSecondary)
+        Spacer(Modifier.height(6.dp))
+        DrawerRow("Craft Anything", currentRoute == "hub/craft") { onNavigate("hub/craft") }
+        DrawerRow("MCP Hub", currentRoute == "hub/mcp") { onNavigate("hub/mcp") }
+        DrawerRow("Skills Engine", currentRoute == "hub/skills") { onNavigate("hub/skills") }
+        DrawerRow("REA Inspector", currentRoute == "hub/rea") { onNavigate("hub/rea") }
+        DrawerRow("Study Mode", currentRoute == "maya/study") { onNavigate("maya/study") }
+        DrawerRow("Games with Maya", currentRoute == "maya/games") { onNavigate("maya/games") }
+
+        Spacer(Modifier.height(12.dp))
+        Text("SYSTEM", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MayaColors.TextSecondary)
+        Spacer(Modifier.height(6.dp))
+        DrawerRow("Settings", currentRoute == "settings") { onNavigate("settings") }
+        DrawerRow("Maya ke rules", currentRoute == "maya/rules") { onNavigate("maya/rules") }
+        DrawerRow("PC ⇄ Phone", currentRoute == "maya/pc_relay") { onNavigate("maya/pc_relay") }
+        DrawerRow("Privacy Policy", currentRoute == "maya/privacy") { onNavigate("maya/privacy") }
+        DrawerRow("About & Language", currentRoute == "maya/about") { onNavigate("maya/about") }
+    }
+}
+
+@Composable
+private fun DrawerRow(label: String, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 3.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(
+                if (selected) Brush.linearGradient(listOf(MayaColors.BlueStart, MayaColors.BlueEnd))
+                else Brush.linearGradient(listOf(MayaColors.NeuCard, MayaColors.NeuCard))
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp)
+    ) {
+        Text(
+            text = label,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = if (selected) Color.White else MayaColors.TextPrimary
+        )
+    }
+}

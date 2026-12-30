@@ -85,6 +85,7 @@ fun ChatScreen(
     onMicClick: () -> Unit,
     onNavigate: (String) -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenDrawer: () -> Unit = onOpenSettings,
     onOpenEventTriggers: () -> Unit
 ) {
     val context = LocalContext.current
@@ -167,7 +168,7 @@ fun ChatScreen(
             .fillMaxSize()
             .background(MayaColors.NeuBg)
     ) {
-        // Top Bar matching 032.jpg
+        // Top Bar matching 032.jpg & 12-11-25-00.jpg
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -175,7 +176,7 @@ fun ChatScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            NeuCircleButton(icon = Icons.Rounded.Menu, onClick = onOpenSettings)
+            NeuCircleButton(icon = Icons.Rounded.Menu, onClick = onOpenDrawer)
             Text(
                 text = "Chat",
                 fontSize = 22.sp,
@@ -186,12 +187,34 @@ fun ChatScreen(
             NeuCircleButton(icon = Icons.Rounded.Notifications, onClick = onOpenEventTriggers)
         }
 
-        Text(
-            text = "${settings.activeChehra} • Skills: ${activeSkills.size} • MCP: ${mcpTools.size}",
-            fontSize = 12.5.sp,
-            color = MayaColors.TextSecondary,
-            modifier = Modifier.padding(horizontal = 20.dp)
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = "● Maya live hai • ${settings.persona}",
+                fontSize = 12.5.sp,
+                color = MayaColors.GreenDot,
+                fontWeight = FontWeight.SemiBold
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (messages.isNotEmpty()) {
+                    Text(
+                        text = "🗑 Clear",
+                        fontSize = 12.sp,
+                        color = MayaColors.TextSecondary,
+                        modifier = Modifier.clickable { messages.clear() }
+                    )
+                }
+                Text(
+                    text = "History (${messages.size})",
+                    fontSize = 12.sp,
+                    color = MayaColors.BlueEnd,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
 
         if (messages.isEmpty()) {
             Box(

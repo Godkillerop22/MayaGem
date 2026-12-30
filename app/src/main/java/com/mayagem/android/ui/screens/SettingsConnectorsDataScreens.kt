@@ -268,14 +268,44 @@ fun ConnectorsScreen(
         MayaTopBar("Connectors", onBack = onBack)
         LazyColumn(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             item {
+                InfoDotBanner("Connector ki credentials isi phone pe encrypted rehti hain. Maya inhe kahin nahi bhejti.")
+            }
+            item {
                 NeuCard {
-                    NeuSectionHeader(Icons.Rounded.Hub, "GitHub Connector", "Repo, issues aur commits")
+                    NeuSectionHeader(Icons.Rounded.Hub, "Google Drive", "Files you create or pick")
+                    Spacer(Modifier.height(6.dp))
+                    NeuToggleRow("Google Drive Connected", null, settings.googleDriveConnected) { v ->
+                        onUpdate { it.copy(googleDriveConnected = v) }
+                    }
+                }
+            }
+            item {
+                NeuCard {
+                    NeuSectionHeader(Icons.Rounded.Hub, "GitHub", "Repos, issues and files")
                     Spacer(Modifier.height(8.dp))
                     NeuTextField(settings.githubToken, { v -> onUpdate { it.copy(githubToken = v) } }, "GitHub PAT (ghp_...)")
                     Spacer(Modifier.height(8.dp))
                     NeuTextField(settings.githubDefaultRepo, { v -> onUpdate { it.copy(githubDefaultRepo = v) } }, "username/repo")
                 }
             }
+            item {
+                NeuCard {
+                    Text("Cloud & Productivity Tokens", fontWeight = FontWeight.Bold, color = MayaColors.TextPrimary)
+                    Spacer(Modifier.height(8.dp))
+                    NeuTextField(settings.vercelToken, { v -> onUpdate { it.copy(vercelToken = v) } }, "Vercel Token (Put a site online)")
+                    Spacer(Modifier.height(6.dp))
+                    NeuTextField(settings.notionToken, { v -> onUpdate { it.copy(notionToken = v) } }, "Notion Integration Secret")
+                    Spacer(Modifier.height(6.dp))
+                    NeuTextField(settings.telegramBotToken, { v -> onUpdate { it.copy(telegramBotToken = v) } }, "Telegram Bot Token")
+                    Spacer(Modifier.height(6.dp))
+                    NeuTextField(settings.todoistToken, { v -> onUpdate { it.copy(todoistToken = v) } }, "Todoist API Token")
+                    Spacer(Modifier.height(6.dp))
+                    NeuTextField(settings.gitlabToken, { v -> onUpdate { it.copy(gitlabToken = v) } }, "GitLab Personal Token")
+                    Spacer(Modifier.height(6.dp))
+                    NeuTextField(settings.linearToken, { v -> onUpdate { it.copy(linearToken = v) } }, "Linear API Key")
+                }
+            }
+            item { Spacer(Modifier.height(16.dp)) }
         }
     }
 }

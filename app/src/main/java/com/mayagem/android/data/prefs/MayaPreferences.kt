@@ -24,6 +24,13 @@ data class MayaSettingsState(
     // Onboarding
     val onboardingCompleted: Boolean = false,
 
+    // Persona, Language & Energy (maya.zip.zip)
+    val persona: String = "Maya",
+    val appLanguage: String = "Hinglish",
+    val appearanceMode: String = "Orb", // "Orb" or "3D character"
+    val energyPoints: Int = 1,
+    val currentMood: String = "Badhiya",
+
     // Theme, Appearance & Chehre (034, 039, 041, 043-049, 059, 061)
     val themePalette: String = "Sky Neumorphic",
     val darkMode: Boolean = false,
@@ -97,6 +104,13 @@ data class MayaSettingsState(
     val appLockEnabled: Boolean = false,
     val lockType: String = "PIN",
     val lockPinOrPattern: String = "",
+    val faceLockGraceMinutes: Int = 1,
+    val captureFailedPhoto: Boolean = true,
+    val autoDisableTouchGuardOnOwner: Boolean = true,
+    val readPatternFromLockScreen: Boolean = true,
+    val patternGridYOffset: Float = 0.55f,
+    val patternGridSize: Float = 0.65f,
+    val patternDrawSpeedMs: Int = 150,
     val touchGuardEnabled: Boolean = false,
     val emergencySosEnabled: Boolean = false,
     val sosContactNumber: String = "",
@@ -104,6 +118,27 @@ data class MayaSettingsState(
     val khoyaTriggerPhrase: String = "Maya phone kahan hai",
     val secretVaultEnabled: Boolean = false,
     val developerDebugLogs: Boolean = false,
+
+    // Driving Mode & Calls (maya.zip.zip)
+    val announceIncomingCalls: Boolean = true,
+    val answerOnSpeaker: Boolean = false,
+    val dialOnSpeaker: Boolean = true,
+    val drivingModeEnabled: Boolean = false,
+    val drivingAutoReplyTemplate: String = "{name} abhi drive kar rahe hain, isliye call nahi utha paye. Free hote hi call back karenge. - Maya (auto reply)",
+
+    // Maya Rules & PC Relay
+    val mayaRules: String = "1. WhatsApp group me bhejne se pehle hamesha confirm karo.\n2. Hinglish me short aur clear jawab do.\n3. Bina permission koi payment ya delete action mat karo.",
+    val pcRelayUrl: String = "",
+    val pcRelayPairingCode: String = "",
+
+    // Connectors Extra
+    val googleDriveConnected: Boolean = false,
+    val vercelToken: String = "",
+    val notionToken: String = "",
+    val telegramBotToken: String = "",
+    val todoistToken: String = "",
+    val gitlabToken: String = "",
+    val linearToken: String = "",
 
     // Sub-agents & Typing (057, 072)
     val subAgentsEnabled: Boolean = true,
