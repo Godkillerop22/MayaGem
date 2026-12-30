@@ -49,7 +49,7 @@ data class MayaSettingsState(
 
     // Personal & Optional APIs (005, 009, 011, 018, 052, 056, 060)
     val geminiApiKey: String = "",
-    val geminiModel: String = "gemini-2.5-flash",
+    val geminiModel: String = "gemini-3.5-flash-lite",
     val musicProvider: String = "YouTube Music",
     val youtubeIntegration: Boolean = true,
     val mapsApiKey: String = "",

@@ -40,8 +40,8 @@ data class ChatMessage(
 
 class GeminiClient {
     private val client = OkHttpClient.Builder()
-        .connectTimeout(25, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(45, TimeUnit.SECONDS)
         .build()
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -61,8 +61,11 @@ class GeminiClient {
         }
 
         val systemPrompt = buildString {
-            appendLine("Tu MayaGem hai (${settings.activeChehra}), ek smart Hinglish Android AI assistant.")
-            appendLine("User ka naam: ${settings.callByName}. Tone: helpful, natural Hinglish, concise aur action-oriented.")
+            appendLine("Tu ${settings.persona} hai (${settings.activeChehra}), ek smart Hinglish Android AI assistant.")
+            appendLine("User ka naam: ${settings.callByName}. Bhasha: ${settings.appLanguage}.")
+            if (settings.mayaRules.isNotBlank()) {
+                appendLine("\n[Maya Rules]:\n${settings.mayaRules}")
+            }
             if (memories.isNotEmpty()) {
                 appendLine("\n[Yaadein / User Memory]:")
                 memories.take(10).forEach { appendLine("- ${it.title}: ${it.content}") }
@@ -117,29 +120,50 @@ class GeminiClient {
             }
         }
 
-        val model = settings.geminiModel.ifBlank { "gemini-2.5-flash" }
-        val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey"
-        val body = contentsArray.toString().toRequestBody("application/json".toMediaType())
-        val request = Request.Builder().url(url).post(body).build()
-
-        runCatching {
-            client.newCall(request).execute().use { resp ->
-                val raw = resp.body?.string().orEmpty()
-                if (!resp.isSuccessful) {
-                    return@use "Gemini API error (${resp.code}): ${raw.take(220)}"
-                }
-                val root = json.parseToJsonElement(raw).jsonObject
-                val candidates: JsonArray? = root["candidates"]?.jsonArray
-                val text = candidates?.firstOrNull()?.jsonObject
-                    ?.get("content")?.jsonObject
-                    ?.get("parts")?.jsonArray
-                    ?.firstOrNull()?.jsonObject
-                    ?.get("text")?.jsonPrimitive?.content
-                text ?: "Response khali aaya. API key ya model check karo."
-            }
-        }.getOrElse { e ->
-            "Network error: ${e.message ?: "Unknown"}"
+        val selected = settings.geminiModel.trim().removePrefix("models/").ifBlank { "gemini-3.5-flash-lite" }
+        val candidates = mutableListOf(selected)
+        val catalog = GeminiModelDiscovery.fetchCatalog(apiKey)
+        catalog.chatModels.forEach { m ->
+            if (m !in candidates) candidates.add(m)
         }
+        listOf("gemini-3.5-flash-lite", "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash").forEach { m ->
+            if (m !in candidates) candidates.add(m)
+        }
+
+        var lastError = ""
+        for (model in candidates.take(5)) {
+            val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey"
+            val body = contentsArray.toString().toRequestBody("application/json".toMediaType())
+            val request = Request.Builder().url(url).post(body).build()
+
+            val attempt = runCatching {
+                client.newCall(request).execute().use { resp ->
+                    val raw = resp.body?.string().orEmpty()
+                    if (resp.isSuccessful) {
+                        val root = json.parseToJsonElement(raw).jsonObject
+                        val cand: JsonArray? = root["candidates"]?.jsonArray
+                        val text = cand?.firstOrNull()?.jsonObject
+                            ?.get("content")?.jsonObject
+                            ?.get("parts")?.jsonArray
+                            ?.firstOrNull()?.jsonObject
+                            ?.get("text")?.jsonPrimitive?.content
+                        if (!text.isNullOrBlank()) return@withContext text
+                    }
+                    lastError = "[$model HTTP ${resp.code}] ${raw.take(180)}"
+                    resp.code
+                }
+            }.getOrElse { e ->
+                lastError = "Network error ($model): ${e.message ?: "Timeout"}"
+                -1
+            }
+
+            // Retry next model only on 404 (not found / retired) or 429 (quota)
+            if (attempt != 404 && attempt != 429) {
+                break
+            }
+        }
+
+        lastError.ifBlank { "Response nahi aaya. API key ya internet check karo." }
     }
 
     suspend fun craftHtmlApp(prompt: String, apiKey: String, model: String): String = withContext(Dispatchers.IO) {
@@ -158,23 +182,28 @@ class GeminiClient {
                 }
             }
         }
-        val m = model.ifBlank { "gemini-2.5-flash" }
-        val url = "https://generativelanguage.googleapis.com/v1beta/models/$m:generateContent?key=${apiKey.trim()}"
-        val req = Request.Builder().url(url)
-            .post(payload.toString().toRequestBody("application/json".toMediaType()))
-            .build()
-        runCatching {
-            client.newCall(req).execute().use { resp ->
-                val raw = resp.body?.string().orEmpty()
-                if (!resp.isSuccessful) return@use defaultCraftedHtml(prompt)
-                val root = json.parseToJsonElement(raw).jsonObject
-                val text = root["candidates"]?.jsonArray?.firstOrNull()?.jsonObject
-                    ?.get("content")?.jsonObject?.get("parts")?.jsonArray
-                    ?.firstOrNull()?.jsonObject?.get("text")?.jsonPrimitive?.content
-                text?.removePrefix("```html")?.removePrefix("```")?.removeSuffix("```")?.trim()
-                    ?: defaultCraftedHtml(prompt)
-            }
-        }.getOrElse { defaultCraftedHtml(prompt) }
+        val candidates = mutableListOf(model.trim().removePrefix("models/").ifBlank { "gemini-3.5-flash-lite" })
+        GeminiModelDiscovery.fetchCatalog(apiKey).chatModels.take(3).forEach { if (it !in candidates) candidates.add(it) }
+
+        for (m in candidates) {
+            val url = "https://generativelanguage.googleapis.com/v1beta/models/$m:generateContent?key=${apiKey.trim()}"
+            val req = Request.Builder().url(url)
+                .post(payload.toString().toRequestBody("application/json".toMediaType()))
+                .build()
+            val html = runCatching {
+                client.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) return@use null
+                    val raw = resp.body?.string().orEmpty()
+                    val root = json.parseToJsonElement(raw).jsonObject
+                    root["candidates"]?.jsonArray?.firstOrNull()?.jsonObject
+                        ?.get("content")?.jsonObject?.get("parts")?.jsonArray
+                        ?.firstOrNull()?.jsonObject?.get("text")?.jsonPrimitive?.content
+                        ?.removePrefix("```html")?.removePrefix("```")?.removeSuffix("```")?.trim()
+                }
+            }.getOrNull()
+            if (!html.isNullOrBlank()) return@withContext html
+        }
+        defaultCraftedHtml(prompt)
     }
 
     private fun buildOfflineSmartReply(
@@ -186,7 +215,7 @@ class GeminiClient {
     ): String {
         return buildString {
             appendLine("Hey ${settings.callByName}! Abhi Gemini API key set nahi hai, isliye local mode active hai.")
-            appendLine("Tip: 'torch on', 'youtube lofi', 'open settings', 'screen padho' jaise commands bina API key ke bhi chalte hain!")
+            appendLine("Tip: 'यूट्यूब खोलो', 'इंस्टाग्राम खोलो', 'torch on', 'screen padho' jaise commands bina API key ke bhi chalte hain!")
             if (attachment != null) appendLine("Attached: ${attachment.name}")
             appendLine("Active Skills: ${skills.size} | MCP Tools: ${mcpTools.size}")
             append("Settings -> Personal & Gemini Key me key daalo to full AI + Multimodal Vision live ho jayega.")

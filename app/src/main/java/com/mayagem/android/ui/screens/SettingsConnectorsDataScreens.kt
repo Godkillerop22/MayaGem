@@ -35,6 +35,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mayagem.android.data.ai.GeminiModelCatalog
+import com.mayagem.android.data.ai.GeminiModelDiscovery
 import com.mayagem.android.data.backup.BackupManager
 import com.mayagem.android.data.memory.YaadeinStore
 import com.mayagem.android.data.prefs.MayaSettingsState
@@ -56,16 +58,68 @@ fun PersonalGeminiScreen(
     onUpdate: ((MayaSettingsState) -> MayaSettingsState) -> Unit,
     onBack: () -> Unit
 ) {
+    val scope = rememberCoroutineScope()
+    var catalog by remember { mutableStateOf<GeminiModelCatalog?>(null) }
+    var loadingModels by remember { mutableStateOf(false) }
+
+    val quickModels = listOf(
+        "gemini-4-hydrogen",
+        "gemini-3.8-flash",
+        "gemini-3.5-flash-lite",
+        "gemini-2.5-flash",
+        "gemini-2.0-flash"
+    )
+
     Column(modifier = Modifier.fillMaxSize().background(MayaColors.NeuBg)) {
         MayaTopBar("Personal & Gemini key", onBack = onBack)
         LazyColumn(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             item {
                 NeuCard {
-                    NeuSectionHeader(Icons.Rounded.Key, "Gemini API Key", "AI Chat aur Craft Anything ke liye")
+                    NeuSectionHeader(Icons.Rounded.Key, "Gemini API Key", "AI Chat, Vision aur Craft Anything ke liye")
                     Spacer(Modifier.height(10.dp))
                     NeuTextField(settings.geminiApiKey, { v -> onUpdate { it.copy(geminiApiKey = v) } }, "AIzaSy...")
                     Spacer(Modifier.height(8.dp))
-                    NeuTextField(settings.geminiModel, { v -> onUpdate { it.copy(geminiModel = v) } }, "gemini-2.5-flash")
+                    NeuTextField(settings.geminiModel, { v -> onUpdate { it.copy(geminiModel = v) } }, "gemini-3.5-flash-lite")
+                    Spacer(Modifier.height(10.dp))
+                    NeuPillButton(
+                        text = if (loadingModels) "Models fetch ho rahe hain..." else "Fetch All Available Gemini Models",
+                        onClick = {
+                            if (!loadingModels) {
+                                loadingModels = true
+                                scope.launch {
+                                    catalog = GeminiModelDiscovery.fetchCatalog(settings.geminiApiKey, forceRefresh = true)
+                                    val first = catalog?.chatModels?.firstOrNull()
+                                    if (!first.isNullOrBlank()) {
+                                        onUpdate { it.copy(geminiModel = first) }
+                                    }
+                                    loadingModels = false
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (catalog?.error != null) {
+                        Spacer(Modifier.height(8.dp))
+                        InfoDotBanner(catalog!!.error!!, isWarning = true)
+                    }
+                    val modelsToShow = catalog?.chatModels?.takeIf { it.isNotEmpty() } ?: quickModels
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = if (catalog != null && catalog!!.chatModels.isNotEmpty())
+                            "Available Chat Models (${catalog!!.chatModels.size}) • Live (${catalog!!.liveModels.size}) • Image (${catalog!!.imageModels.size})"
+                        else "Recommended Gemini Models (auto-fallback enabled):",
+                        fontSize = 12.sp,
+                        color = MayaColors.TextSecondary
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    modelsToShow.take(12).forEach { m ->
+                        NeuPillButton(
+                            text = m,
+                            primary = settings.geminiModel == m,
+                            onClick = { onUpdate { it.copy(geminiModel = m) } },
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)
+                        )
+                    }
                 }
             }
             item {
@@ -78,6 +132,7 @@ fun PersonalGeminiScreen(
                     }
                 }
             }
+            item { Spacer(Modifier.height(16.dp)) }
         }
     }
 }
