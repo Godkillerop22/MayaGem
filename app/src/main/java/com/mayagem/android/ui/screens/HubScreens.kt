@@ -83,7 +83,7 @@ fun CraftAnythingScreen(
                 modifier = Modifier.fillMaxSize(),
                 factory = { ctx ->
                     WebView(ctx).apply {
-                        settings.javaScriptEnabled = true
+                        this.settings.javaScriptEnabled = true
                         webViewClient = WebViewClient()
                         loadDataWithBaseURL(null, activeApp!!.htmlContent, "text/html", "utf-8", null)
                     }
