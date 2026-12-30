@@ -422,3 +422,74 @@ fun ReaInspectorScreen(
         }
     }
 }
+
+
+@Composable
+fun AutomationHubScreen(
+    automationManager: com.mayagem.android.features.automation.AutomationManager,
+    onBack: () -> Unit
+) {
+    val rules by automationManager.rules.collectAsState()
+    var name by remember { mutableStateOf("") }
+    var trigger by remember { mutableStateOf("") }
+    var appTarget by remember { mutableStateOf("YouTube") }
+    var actionType by remember { mutableStateOf("OPEN_AND_CLICK") }
+    var param by remember { mutableStateOf("") }
+    var statusBanner by remember { mutableStateOf("") }
+
+    Column(modifier = Modifier.fillMaxSize().background(MayaColors.NeuBg)) {
+        MayaTopBar(title = "Automation Hub", onBack = onBack)
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            item {
+                NeuCard {
+                    NeuSectionHeader(Icons.Rounded.AutoAwesome, "Custom Automation Add Karo", "WhatsApp, Instagram, Facebook, YouTube, Browser")
+                    Spacer(Modifier.height(10.dp))
+                    NeuTextField(name, { name = it }, "Rule name (e.g. Insta Reels Mode)")
+                    Spacer(Modifier.height(6.dp))
+                    NeuTextField(trigger, { trigger = it }, "Voice trigger (e.g. reels chalao)")
+                    Spacer(Modifier.height(8.dp))
+                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("YouTube", "Instagram", "WhatsApp", "Facebook", "Browser").forEach { app ->
+                            NeuPillButton(app, primary = appTarget == app, onClick = { appTarget = app })
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("OPEN_AND_CLICK", "SWIPE_UP", "TYPE_AND_SEND", "OPEN_URL").forEach { act ->
+                            NeuPillButton(act, primary = actionType == act, onClick = { actionType = act })
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    NeuTextField(param, { param = it }, "Button text / Message / URL (e.g. Shorts)")
+                    Spacer(Modifier.height(10.dp))
+                    NeuPillButton("+ Add Automation", onClick = {
+                        if (name.isNotBlank() && trigger.isNotBlank()) {
+                            automationManager.addRule(name, trigger, appTarget, actionType, param)
+                            name = ""; trigger = ""; param = ""
+                            statusBanner = "Custom automation save ho gaya!"
+                        }
+                    }, modifier = Modifier.fillMaxWidth())
+                    if (statusBanner.isNotBlank()) {
+                        Spacer(Modifier.height(8.dp))
+                        InfoDotBanner(statusBanner)
+                    }
+                }
+            }
+            items(rules, key = { it.id }) { rule ->
+                NeuCard {
+                    NeuToggleRow(rule.name, "Trigger: \"${rule.triggerPhrase}\" • ${rule.appTarget} (${rule.actionType})", rule.enabled) {
+                        automationManager.toggleRule(rule.id)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        NeuPillButton("Run Now", onClick = { statusBanner = automationManager.executeRule(rule) })
+                        NeuPillButton("Delete", primary = false, onClick = { automationManager.deleteRule(rule.id) })
+                    }
+                }
+            }
+            item { Spacer(Modifier.height(16.dp)) }
+        }
+    }
+}

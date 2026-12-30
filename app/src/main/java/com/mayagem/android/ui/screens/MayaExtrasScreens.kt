@@ -50,7 +50,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.IntSize
+import com.mayagem.android.services.MayaAccessibilityService
+import kotlin.math.hypot
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -453,12 +463,31 @@ fun PatternCalibratorScreen(
     onUpdate: ((MayaSettingsState) -> MayaSettingsState) -> Unit,
     onBack: () -> Unit
 ) {
+    val context = LocalContext.current
+    var drawnDots by remember { mutableStateOf(settings.lockPinOrPattern.filter { it in '1'..'9' }.map { it - '1' }) }
+    var dragPos by remember { mutableStateOf<Offset?>(null) }
+    var canvasSize by remember { mutableStateOf(IntSize.Zero) }
+    var statusMsg by remember { mutableStateOf("") }
+
+    fun dotCenters(size: IntSize): List<Offset> {
+        val w = size.width.toFloat()
+        val h = size.height.toFloat()
+        val cx = w / 2f
+        val cy = h * (0.3f + settings.patternGridYOffset * 0.45f)
+        val spacing = minOf(w, h) * (0.14f + settings.patternGridSize * 0.16f)
+        return (0..8).map { idx ->
+            val r = (idx / 3) - 1
+            val c = (idx % 3) - 1
+            Offset(cx + c * spacing, cy + r * spacing)
+        }
+    }
+
     Column(modifier = Modifier.fillMaxSize().background(MayaColors.NeuBg)) {
         MayaTopBar("Pattern aur PIN", onBack = onBack)
         LazyColumn(modifier = Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             item {
                 NeuCard {
-                    NeuSectionHeader(Icons.Rounded.GridOn, "Dots kahan hain", "Sirf pattern ke liye")
+                    NeuSectionHeader(Icons.Rounded.GridOn, "Pattern Draw & Calibrate", "Ungli se dots jod kar apna lock pattern save karo")
                     Spacer(Modifier.height(8.dp))
                     NeuToggleRow("Position lock screen se padh lo", "Recommended", settings.readPatternFromLockScreen) { v ->
                         onUpdate { it.copy(readPatternFromLockScreen = v) }
@@ -467,25 +496,102 @@ fun PatternCalibratorScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(210.dp)
+                            .height(250.dp)
                             .clip(RoundedCornerShape(18.dp))
-                            .background(MayaColors.NeuInset),
+                            .background(MayaColors.NeuInset)
+                            .onSizeChanged { canvasSize = it }
+                            .pointerInput(settings.patternGridYOffset, settings.patternGridSize) {
+                                detectDragGestures(
+                                    onDragStart = { offset ->
+                                        dragPos = offset
+                                        val centers = dotCenters(canvasSize)
+                                        val hit = centers.indexOfFirst { hypot(it.x - offset.x, it.y - offset.y) < 54f }
+                                        drawnDots = if (hit >= 0) listOf(hit) else emptyList()
+                                    },
+                                    onDrag = { change, _ ->
+                                        change.consume()
+                                        val pos = change.position
+                                        dragPos = pos
+                                        val centers = dotCenters(canvasSize)
+                                        val hit = centers.indexOfFirst { hypot(it.x - pos.x, it.y - pos.y) < 54f }
+                                        if (hit >= 0 && hit !in drawnDots) {
+                                            drawnDots = drawnDots + hit
+                                        }
+                                    },
+                                    onDragEnd = {
+                                        dragPos = null
+                                        if (drawnDots.size >= 2) {
+                                            val seq = drawnDots.joinToString("") { (it + 1).toString() }
+                                            onUpdate { it.copy(lockPinOrPattern = seq, lockType = "Pattern") }
+                                            statusMsg = "Pattern save ho gaya: $seq"
+                                        }
+                                    },
+                                    onDragCancel = { dragPos = null }
+                                )
+                            },
                         contentAlignment = Alignment.Center
                     ) {
                         Canvas(modifier = Modifier.fillMaxSize()) {
-                            val cyCenter = size.height * (0.3f + settings.patternGridYOffset * 0.45f)
-                            val spacing = size.minDimension * (0.12f + settings.patternGridSize * 0.16f)
-                            val cxCenter = size.width / 2f
-                            for (r in -1..1) {
-                                for (c in -1..1) {
-                                    drawCircle(
-                                        color = MayaColors.BlueEnd,
-                                        radius = 7f,
-                                        center = Offset(cxCenter + c * spacing, cyCenter + r * spacing)
-                                    )
+                            val centers = dotCenters(IntSize(size.width.toInt(), size.height.toInt()))
+                            if (drawnDots.isNotEmpty()) {
+                                val path = Path()
+                                val first = centers[drawnDots.first()]
+                                path.moveTo(first.x, first.y)
+                                for (i in 1 until drawnDots.size) {
+                                    val pt = centers[drawnDots[i]]
+                                    path.lineTo(pt.x, pt.y)
                                 }
+                                dragPos?.let { path.lineTo(it.x, it.y) }
+                                drawPath(
+                                    path = path,
+                                    color = MayaColors.BlueStart,
+                                    style = Stroke(width = 10f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                                )
+                            }
+                            centers.forEachIndexed { idx, pt ->
+                                val active = idx in drawnDots
+                                if (active) {
+                                    drawCircle(MayaColors.BlueStart.copy(alpha = 0.25f), radius = 26f, center = pt)
+                                }
+                                drawCircle(
+                                    color = if (active) MayaColors.BlueEnd else MayaColors.TextSecondary.copy(alpha = 0.65f),
+                                    radius = if (active) 12f else 8f,
+                                    center = pt
+                                )
                             }
                         }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = if (drawnDots.isNotEmpty()) "Saved Pattern: ${drawnDots.joinToString("-") { (it + 1).toString() }}"
+                        else "Grid par ungli ghuma kar pattern draw karo",
+                        fontWeight = FontWeight.Bold,
+                        color = MayaColors.BlueEnd,
+                        fontSize = 13.sp
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        NeuPillButton("Clear", primary = false, onClick = {
+                            drawnDots = emptyList()
+                            onUpdate { it.copy(lockPinOrPattern = "") }
+                            statusMsg = "Pattern clear ho gaya."
+                        }, modifier = Modifier.weight(1f))
+                        NeuPillButton("Test Draw", onClick = {
+                            val seq = drawnDots.joinToString("") { (it + 1).toString() }
+                            val acc = MayaAccessibilityService.instance
+                            statusMsg = when {
+                                seq.length < 2 -> "Pehle kam se kam 2 dots ka pattern draw karo."
+                                acc == null -> "Accessibility ON karo taaki Maya pattern draw kar sake."
+                                else -> {
+                                    val ok = acc.drawPatternOnLockScreen(seq, settings.patternGridYOffset, settings.patternGridSize, settings.patternDrawSpeedMs)
+                                    if (ok) "Maya ne pattern gesture draw kiya!" else "Gesture fail hua."
+                                }
+                            }
+                        }, modifier = Modifier.weight(1f))
+                    }
+                    if (statusMsg.isNotBlank()) {
+                        Spacer(Modifier.height(8.dp))
+                        InfoDotBanner(statusMsg)
                     }
                     Spacer(Modifier.height(10.dp))
                     Text("Upar-neeche position", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MayaColors.TextPrimary)

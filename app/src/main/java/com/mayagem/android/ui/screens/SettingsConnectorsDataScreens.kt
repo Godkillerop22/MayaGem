@@ -61,8 +61,10 @@ fun PersonalGeminiScreen(
     val scope = rememberCoroutineScope()
     var catalog by remember { mutableStateOf<GeminiModelCatalog?>(null) }
     var loadingModels by remember { mutableStateOf(false) }
+    var modelSearch by remember { mutableStateOf("") }
 
     val quickModels = listOf(
+        "gemini-omni-1.2-flash",
         "gemini-4-hydrogen",
         "gemini-3.8-flash",
         "gemini-3.5-flash-lite",
@@ -80,6 +82,8 @@ fun PersonalGeminiScreen(
                     NeuTextField(settings.geminiApiKey, { v -> onUpdate { it.copy(geminiApiKey = v) } }, "AIzaSy...")
                     Spacer(Modifier.height(8.dp))
                     NeuTextField(settings.geminiModel, { v -> onUpdate { it.copy(geminiModel = v) } }, "gemini-3.5-flash-lite")
+                    Spacer(Modifier.height(8.dp))
+                    InfoDotBanner("Saved Model: ${settings.geminiModel}")
                     Spacer(Modifier.height(10.dp))
                     NeuPillButton(
                         text = if (loadingModels) "Models fetch ho rahe hain..." else "Fetch All Available Gemini Models",
@@ -88,10 +92,6 @@ fun PersonalGeminiScreen(
                                 loadingModels = true
                                 scope.launch {
                                     catalog = GeminiModelDiscovery.fetchCatalog(settings.geminiApiKey, forceRefresh = true)
-                                    val first = catalog?.chatModels?.firstOrNull()
-                                    if (!first.isNullOrBlank()) {
-                                        onUpdate { it.copy(geminiModel = first) }
-                                    }
                                     loadingModels = false
                                 }
                             }
@@ -102,19 +102,24 @@ fun PersonalGeminiScreen(
                         Spacer(Modifier.height(8.dp))
                         InfoDotBanner(catalog!!.error!!, isWarning = true)
                     }
-                    val modelsToShow = catalog?.chatModels?.takeIf { it.isNotEmpty() } ?: quickModels
+                    val allAvailable = catalog?.chatModels?.takeIf { it.isNotEmpty() } ?: quickModels
+                    val filteredModels = allAvailable.filter {
+                        modelSearch.isBlank() || it.contains(modelSearch, ignoreCase = true)
+                    }
                     Spacer(Modifier.height(10.dp))
+                    NeuTextField(modelSearch, { modelSearch = it }, "Model search karo (e.g. omni, 3.5, flash)...")
+                    Spacer(Modifier.height(8.dp))
                     Text(
                         text = if (catalog != null && catalog!!.chatModels.isNotEmpty())
-                            "Available Chat Models (${catalog!!.chatModels.size}) • Live (${catalog!!.liveModels.size}) • Image (${catalog!!.imageModels.size})"
-                        else "Recommended Gemini Models (auto-fallback enabled):",
+                            "Available Chat Models (${allAvailable.size}) • Live (${catalog!!.liveModels.size}) • Image (${catalog!!.imageModels.size})"
+                        else "Recommended Gemini Models (tap to save):",
                         fontSize = 12.sp,
                         color = MayaColors.TextSecondary
                     )
                     Spacer(Modifier.height(6.dp))
-                    modelsToShow.take(12).forEach { m ->
+                    filteredModels.forEach { m ->
                         NeuPillButton(
-                            text = m,
+                            text = if (settings.geminiModel == m) "✓ $m (Saved)" else m,
                             primary = settings.geminiModel == m,
                             onClick = { onUpdate { it.copy(geminiModel = m) } },
                             modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)

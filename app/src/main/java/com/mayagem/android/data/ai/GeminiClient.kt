@@ -157,8 +157,8 @@ class GeminiClient {
                 -1
             }
 
-            // Retry next model only on 404 (not found / retired) or 429 (quota)
-            if (attempt != 404 && attempt != 429) {
+            // Retry next model on 404 (not found / retired), 429 (quota), 500, or 503 (high demand)
+            if (attempt !in setOf(404, 429, 500, 503)) {
                 break
             }
         }

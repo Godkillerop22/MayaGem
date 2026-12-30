@@ -487,8 +487,12 @@ private fun BottomNavTab(
 @Composable
 fun VoiceListeningOverlay(
     partialText: String,
+    replyText: String?,
     errorText: String?,
+    isListening: Boolean,
     onStop: () -> Unit,
+    onMicAgain: () -> Unit,
+    onOpenInChat: () -> Unit,
     onDismiss: () -> Unit
 ) {
     Box(
@@ -503,7 +507,12 @@ fun VoiceListeningOverlay(
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("Maya Sun Rahi Hai...", color = MayaColors.CosmicCyan, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text(
+                    text = if (isListening) "Maya Sun Rahi Hai..." else "Maya Voice Assistant",
+                    color = MayaColors.CosmicCyan,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp
+                )
                 Icon(
                     Icons.Rounded.Close,
                     contentDescription = "Close",
@@ -511,20 +520,38 @@ fun VoiceListeningOverlay(
                     modifier = Modifier.size(22.dp).clickable(onClick = onDismiss)
                 )
             }
-            Spacer(Modifier.height(12.dp))
-            CosmicOrbCanvas(modifier = Modifier.size(110.dp), isSpeaking = true)
-            Spacer(Modifier.height(12.dp))
-            Text(
-                text = errorText ?: partialText.ifBlank { "Bolo, main sun rahi hoon..." },
-                color = if (errorText != null) MayaColors.RedDot else Color.White,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Medium
-            )
-            Spacer(Modifier.height(14.dp))
-            NeuPillButton(
-                text = if (errorText != null) "Band Karo" else "Stop Listening",
-                onClick = if (errorText != null) onDismiss else onStop
-            )
+            Spacer(Modifier.height(10.dp))
+            CosmicOrbCanvas(modifier = Modifier.size(96.dp), isSpeaking = isListening || replyText != null)
+            Spacer(Modifier.height(10.dp))
+            if (partialText.isNotBlank()) {
+                Text(
+                    text = "\"$partialText\"",
+                    color = Color.White.copy(alpha = 0.85f),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                Spacer(Modifier.height(6.dp))
+            }
+            if (!replyText.isNullOrBlank()) {
+                Text(
+                    text = replyText,
+                    color = MayaColors.CosmicCyan,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp
+                )
+                Spacer(Modifier.height(12.dp))
+            } else if (errorText != null) {
+                Text(text = errorText, color = MayaColors.RedDot, fontSize = 14.sp)
+                Spacer(Modifier.height(12.dp))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                if (isListening) {
+                    NeuPillButton("Stop", onClick = onStop, modifier = Modifier.weight(1f))
+                } else {
+                    NeuPillButton("Phir Bolo", onClick = onMicAgain, modifier = Modifier.weight(1f))
+                    NeuPillButton("Chat me Bhejo", primary = false, onClick = onOpenInChat, modifier = Modifier.weight(1f))
+                }
+            }
         }
     }
 }
@@ -556,6 +583,7 @@ fun MayaDrawerContent(
         Text("KAAM-KAAJ & ANTIGEM", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MayaColors.TextSecondary)
         Spacer(Modifier.height(6.dp))
         DrawerRow("Craft Anything", currentRoute == "hub/craft") { onNavigate("hub/craft") }
+        DrawerRow("Automation Hub", currentRoute == "hub/automation") { onNavigate("hub/automation") }
         DrawerRow("MCP Hub", currentRoute == "hub/mcp") { onNavigate("hub/mcp") }
         DrawerRow("Skills Engine", currentRoute == "hub/skills") { onNavigate("hub/skills") }
         DrawerRow("REA Inspector", currentRoute == "hub/rea") { onNavigate("hub/rea") }
