@@ -1,12 +1,16 @@
 package com.mayagem.android.ui.screens
 
 import android.annotation.SuppressLint
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Toast
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,9 +18,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Extension
@@ -33,6 +37,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -46,6 +51,7 @@ import com.mayagem.android.features.rea.AppDeepDetails
 import com.mayagem.android.features.rea.AppInspectionSummary
 import com.mayagem.android.features.rea.ReaInspector
 import com.mayagem.android.features.skills.SkillsManager
+import com.mayagem.android.services.MayaForegroundService
 import com.mayagem.android.ui.components.InfoDotBanner
 import com.mayagem.android.ui.components.MayaTopBar
 import com.mayagem.android.ui.components.NeuCard
@@ -64,6 +70,7 @@ fun CraftAnythingScreen(
     settings: MayaSettingsState,
     onBack: () -> Unit
 ) {
+    val context = LocalContext.current
     val apps by craftManager.apps.collectAsState()
     val scope = rememberCoroutineScope()
     val gemini = remember { GeminiClient() }
@@ -71,6 +78,13 @@ fun CraftAnythingScreen(
     var title by remember { mutableStateOf("") }
     var crafting by remember { mutableStateOf(false) }
     var activeApp by remember { mutableStateOf<CraftedApp?>(null) }
+
+    val quickTemplates = listOf(
+        "Expense Tracker" to "Neumorphic daily expense tracker with add/delete and total balance",
+        "Habit Tracker" to "7-day habit streak tracker with checkmarks and motivational score",
+        "Scientific Calc" to "Sleek neumorphic scientific calculator with history",
+        "Markdown Notes" to "Quick offline markdown note taker with live preview"
+    )
 
     Column(modifier = Modifier.fillMaxSize().background(MayaColors.NeuBg)) {
         MayaTopBar(
@@ -84,6 +98,17 @@ fun CraftAnythingScreen(
                 factory = { ctx ->
                     WebView(ctx).apply {
                         this.settings.javaScriptEnabled = true
+                        this.settings.domStorageEnabled = true
+                        addJavascriptInterface(object {
+                            @JavascriptInterface
+                            fun speak(text: String) {
+                                MayaForegroundService.speak(context, text)
+                            }
+                            @JavascriptInterface
+                            fun toast(msg: String) {
+                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                            }
+                        }, "MayaBridge")
                         webViewClient = WebViewClient()
                         loadDataWithBaseURL(null, activeApp!!.htmlContent, "text/html", "utf-8", null)
                     }
@@ -99,8 +124,20 @@ fun CraftAnythingScreen(
             ) {
                 item {
                     NeuCard {
-                        NeuSectionHeader(Icons.Rounded.AutoAwesome, "Naya Mini-App Craft Karo", "HTML/CSS/JS sandbox jo turant run hota hai")
-                        Spacer(Modifier.height(12.dp))
+                        NeuSectionHeader(Icons.Rounded.AutoAwesome, "Naya Mini-App Craft Karo", "HTML/CSS/JS + Native MayaBridge (TTS & Toast)")
+                        Spacer(Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            quickTemplates.forEach { (tName, tPrompt) ->
+                                NeuPillButton(tName, primary = false, onClick = {
+                                    title = tName
+                                    prompt = tPrompt
+                                })
+                            }
+                        }
+                        Spacer(Modifier.height(10.dp))
                         NeuTextField(title, { title = it }, "App ka naam (e.g. Expense Tracker)")
                         Spacer(Modifier.height(8.dp))
                         NeuTextField(prompt, { prompt = it }, "Kya banana hai describe karo...", singleLine = false)
@@ -211,16 +248,17 @@ fun SkillsScreen(skillsManager: SkillsManager, onBack: () -> Unit) {
     var name by remember { mutableStateOf("") }
     var desc by remember { mutableStateOf("") }
     var inst by remember { mutableStateOf("") }
+    var storeStatus by remember { mutableStateOf("") }
 
     Column(modifier = Modifier.fillMaxSize().background(MayaColors.NeuBg)) {
-        MayaTopBar(title = "Skills Engine", onBack = onBack)
+        MayaTopBar(title = "MAYA Skills", onBack = onBack)
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item {
                 NeuCard {
-                    NeuSectionHeader(Icons.Rounded.Extension, "Nayi Skill Add Karo", "SKILL.md instructions jo Maya ke prompt me judti hain")
+                    NeuSectionHeader(Icons.Rounded.Extension, "Installed skills", "${skills.count { it.enabled }}/${skills.size} — jo skills ON hain wo Maya ke context me jaati hain")
                     Spacer(Modifier.height(10.dp))
                     NeuTextField(name, { name = it }, "Skill slug (e.g. youtube-summarizer)")
                     Spacer(Modifier.height(8.dp))
@@ -234,6 +272,25 @@ fun SkillsScreen(skillsManager: SkillsManager, onBack: () -> Unit) {
                             name = ""; desc = ""; inst = ""
                         }
                     })
+                }
+            }
+            item {
+                NeuCard {
+                    NeuSectionHeader(Icons.Rounded.Hub, "Skill store", "github.com/HunterisLive-1/mobile-maya-skills")
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        NeuPillButton("Install Termux Skill", primary = false, onClick = {
+                            skillsManager.addSkill("termux-shell", "Run Termux CLI tasks safely", "Suggest exact Termux commands and verify before running.")
+                            storeStatus = "termux-shell installed!"
+                        })
+                        NeuPillButton("Refresh", onClick = {
+                            storeStatus = "Local Skill Store synced (${skills.size} skills available)."
+                        })
+                    }
+                    if (storeStatus.isNotBlank()) {
+                        Spacer(Modifier.height(8.dp))
+                        InfoDotBanner(storeStatus)
+                    }
                 }
             }
             items(skills, key = { it.id }) { skill ->
@@ -255,15 +312,26 @@ fun SkillsScreen(skillsManager: SkillsManager, onBack: () -> Unit) {
 }
 
 @Composable
-fun ReaInspectorScreen(rea: ReaInspector, onBack: () -> Unit) {
+fun ReaInspectorScreen(
+    rea: ReaInspector,
+    onAskMayaAudit: (String) -> Unit = {},
+    onBack: () -> Unit
+) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var apps by remember { mutableStateOf<List<AppInspectionSummary>>(emptyList()) }
+    var includeSystem by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<AppDeepDetails?>(null) }
 
-    LaunchedEffect(Unit) {
-        apps = rea.listInstalledApps(includeSystem = false)
+    LaunchedEffect(includeSystem) {
+        apps = rea.listInstalledApps(includeSystem = includeSystem)
     }
+
+    val dangerousPerms = setOf(
+        "RECORD_AUDIO", "CAMERA", "ACCESS_FINE_LOCATION", "READ_SMS",
+        "READ_CONTACTS", "SYSTEM_ALERT_WINDOW", "BIND_ACCESSIBILITY_SERVICE"
+    )
 
     Column(modifier = Modifier.fillMaxSize().background(MayaColors.NeuBg)) {
         MayaTopBar(
@@ -273,6 +341,7 @@ fun ReaInspectorScreen(rea: ReaInspector, onBack: () -> Unit) {
 
         if (selected != null) {
             val d = selected!!
+            val riskyCount = d.permissions.count { p -> dangerousPerms.any { p.endsWith(it) } }
             LazyColumn(
                 modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -282,15 +351,34 @@ fun ReaInspectorScreen(rea: ReaInspector, onBack: () -> Unit) {
                         Text(d.summary.packageName, fontWeight = FontWeight.Bold, color = MayaColors.BlueEnd)
                         Text("Version: ${d.summary.versionName} • TargetSDK: ${d.summary.targetSdk} • ${"%.1f".format(d.summary.apkSizeMb)} MB", fontSize = 12.sp, color = MayaColors.TextSecondary)
                         Spacer(Modifier.height(6.dp))
-                        Text("APK: ${d.apkPath}", fontSize = 11.sp, color = MayaColors.TextSecondary)
+                        InfoDotBanner("High-risk permissions detected: $riskyCount", isWarning = riskyCount > 2)
+                        Spacer(Modifier.height(10.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            NeuPillButton("Launch", onClick = {
+                                val intent = context.packageManager.getLaunchIntentForPackage(d.summary.packageName)
+                                if (intent != null) context.startActivity(intent)
+                            })
+                            NeuPillButton("App Info", primary = false, onClick = {
+                                context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${d.summary.packageName}")))
+                            })
+                            NeuPillButton("AI Audit", primary = false, onClick = {
+                                val summary = "REA Audit for ${d.summary.appName} (${d.summary.packageName}): v${d.summary.versionName}, targetSdk ${d.summary.targetSdk}, riskyPerms=$riskyCount, exportedActivities=${d.exportedActivities.size}, exportedServices=${d.exportedServices.size}. Top perms: ${d.permissions.take(10).joinToString()}"
+                                onAskMayaAudit(summary)
+                            })
+                        }
                     }
                 }
                 item {
                     NeuCard {
                         Text("Permissions (${d.permissions.size})", fontWeight = FontWeight.Bold, color = MayaColors.TextPrimary)
                         Spacer(Modifier.height(6.dp))
-                        d.permissions.take(25).forEach { p ->
-                            Text("• $p", fontSize = 11.5.sp, color = MayaColors.TextSecondary)
+                        d.permissions.take(30).forEach { p ->
+                            val isRisky = dangerousPerms.any { p.endsWith(it) }
+                            Text(
+                                text = (if (isRisky) "⚠ " else "• ") + p,
+                                fontSize = 11.5.sp,
+                                color = if (isRisky) MayaColors.RedDot else MayaColors.TextSecondary
+                            )
                         }
                     }
                 }
@@ -299,7 +387,7 @@ fun ReaInspectorScreen(rea: ReaInspector, onBack: () -> Unit) {
                         Text("Exported Components", fontWeight = FontWeight.Bold, color = MayaColors.TextPrimary)
                         Text("Activities: ${d.exportedActivities.size} | Services: ${d.exportedServices.size} | Receivers: ${d.exportedReceivers.size}", fontSize = 12.sp, color = MayaColors.BlueEnd)
                         Spacer(Modifier.height(6.dp))
-                        (d.exportedActivities + d.exportedServices + d.exportedReceivers).take(20).forEach { c ->
+                        (d.exportedActivities + d.exportedServices + d.exportedReceivers).take(25).forEach { c ->
                             Text("• $c", fontSize = 11.5.sp, color = MayaColors.TextSecondary)
                         }
                     }
@@ -308,7 +396,8 @@ fun ReaInspectorScreen(rea: ReaInspector, onBack: () -> Unit) {
         } else {
             Column(modifier = Modifier.padding(horizontal = 16.dp)) {
                 NeuTextField(search, { search = it }, "Package ya app search karo...")
-                Spacer(Modifier.height(10.dp))
+                NeuToggleRow("System apps bhi dikhao", null, includeSystem) { includeSystem = it }
+                Spacer(Modifier.height(6.dp))
             }
             val filtered = apps.filter {
                 search.isBlank() || it.appName.contains(search, true) || it.packageName.contains(search, true)

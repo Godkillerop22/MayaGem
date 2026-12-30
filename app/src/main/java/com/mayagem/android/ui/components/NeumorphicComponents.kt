@@ -29,7 +29,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Psychology
+import androidx.compose.material.icons.rounded.QrCodeScanner
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -393,5 +400,131 @@ fun CosmicOrbCanvas(
             radius = maxR * 0.35f,
             center = Offset(cx, cy)
         )
+    }
+}
+
+
+@Composable
+fun MayaBottomBar(
+    currentRoute: String,
+    isListening: Boolean,
+    onNavigate: (String) -> Unit,
+    onMicClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        contentAlignment = Alignment.BottomCenter
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(64.dp)
+                .shadow(10.dp, RoundedCornerShape(28.dp), ambientColor = MayaColors.NeuShadowDark, spotColor = MayaColors.NeuShadowDark)
+                .clip(RoundedCornerShape(28.dp))
+                .background(MayaColors.NeuCard)
+                .border(1.dp, MayaColors.NeuShadowLight, RoundedCornerShape(28.dp))
+                .padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceAround
+        ) {
+            BottomNavTab("Home", Icons.Rounded.Home, currentRoute == "home") { onNavigate("home") }
+            BottomNavTab("Scan", Icons.Rounded.QrCodeScanner, currentRoute == "hub/rea") { onNavigate("hub/rea") }
+            Spacer(Modifier.width(64.dp))
+            BottomNavTab("Yaadein", Icons.Rounded.Psychology, currentRoute == "settings/yaadein") { onNavigate("settings/yaadein") }
+            BottomNavTab("Chat", Icons.Rounded.ChatBubbleOutline, currentRoute == "chat") { onNavigate("chat") }
+        }
+
+        // Elevated Center Glowing Mic Button (032.jpg)
+        Box(
+            modifier = Modifier
+                .offset(y = (-14).dp)
+                .size(66.dp)
+                .shadow(14.dp, CircleShape, ambientColor = MayaColors.BlueEnd, spotColor = MayaColors.BlueEnd)
+                .clip(CircleShape)
+                .background(
+                    Brush.linearGradient(
+                        if (isListening) listOf(MayaColors.RedDot, Color(0xFFDC2626))
+                        else listOf(MayaColors.BlueStart, MayaColors.BlueEnd)
+                    )
+                )
+                .border(3.dp, MayaColors.NeuCard, CircleShape)
+                .clickable(onClick = onMicClick),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = if (isListening) Icons.Rounded.Stop else Icons.Rounded.Mic,
+                contentDescription = "Voice Mic",
+                tint = Color.White,
+                modifier = Modifier.size(30.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun BottomNavTab(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val tint = if (selected) MayaColors.BlueEnd else MayaColors.TextSecondary
+    Column(
+        modifier = Modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (selected) MayaColors.BlueEnd.copy(alpha = 0.12f) else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(22.dp))
+        Text(label, fontSize = 10.5.sp, color = tint, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
+    }
+}
+
+@Composable
+fun VoiceListeningOverlay(
+    partialText: String,
+    errorText: String?,
+    onStop: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(16.dp)
+            .shadow(16.dp, RoundedCornerShape(28.dp))
+            .clip(RoundedCornerShape(28.dp))
+            .background(Brush.verticalGradient(listOf(MayaColors.CosmicBgTop, MayaColors.CosmicBgBottom)))
+            .border(1.dp, MayaColors.CosmicCyan.copy(alpha = 0.45f), RoundedCornerShape(28.dp))
+            .padding(20.dp)
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("Maya Sun Rahi Hai...", color = MayaColors.CosmicCyan, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Icon(
+                    Icons.Rounded.Close,
+                    contentDescription = "Close",
+                    tint = Color.White.copy(alpha = 0.7f),
+                    modifier = Modifier.size(22.dp).clickable(onClick = onDismiss)
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            CosmicOrbCanvas(modifier = Modifier.size(110.dp), isSpeaking = true)
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = errorText ?: partialText.ifBlank { "Bolo, main sun rahi hoon..." },
+                color = if (errorText != null) MayaColors.RedDot else Color.White,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium
+            )
+            Spacer(Modifier.height(14.dp))
+            NeuPillButton(
+                text = if (errorText != null) "Band Karo" else "Stop Listening",
+                onClick = if (errorText != null) onDismiss else onStop
+            )
+        }
     }
 }

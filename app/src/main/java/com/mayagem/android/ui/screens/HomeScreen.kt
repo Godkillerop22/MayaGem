@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,7 +23,6 @@ import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Chat
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Hub
-import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
@@ -36,14 +34,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mayagem.android.data.prefs.MayaSettingsState
 import com.mayagem.android.services.MayaAccessibilityService
-import com.mayagem.android.services.MayaForegroundService
 import com.mayagem.android.ui.components.CosmicOrbCanvas
+import com.mayagem.android.ui.components.MayaBottomBar
 import com.mayagem.android.ui.theme.MayaColors
 
 @Composable
@@ -51,6 +48,9 @@ fun HomeScreen(
     settings: MayaSettingsState,
     mcpCount: Int,
     skillsCount: Int,
+    isListening: Boolean,
+    onMicClick: () -> Unit,
+    onNavigate: (String) -> Unit,
     onOpenChat: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenCraft: () -> Unit,
@@ -58,116 +58,106 @@ fun HomeScreen(
     onOpenSkills: () -> Unit,
     onOpenRea: () -> Unit
 ) {
-    val context = LocalContext.current
     val scroll = rememberScrollState()
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(Brush.verticalGradient(listOf(MayaColors.CosmicBgTop, MayaColors.CosmicBgBottom)))
-            .verticalScroll(scroll)
-            .padding(20.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(scroll)
+                .padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Column {
-                Text("MAYA", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp)
-                Text("${settings.helperEmoji} ${settings.activeChehra} • ${settings.callByName}", color = MayaColors.CosmicCyan, fontSize = 12.sp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text("MAYA", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp)
+                    Text("${settings.helperEmoji} ${settings.activeChehra} • ${settings.callByName}", color = MayaColors.CosmicCyan, fontSize = 12.sp)
+                }
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.08f))
+                        .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape)
+                        .clickable(onClick = onOpenSettings),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Rounded.Settings, contentDescription = "Settings", tint = Color.White)
+                }
             }
+
+            Spacer(Modifier.height(12.dp))
+
             Box(
                 modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.08f))
-                    .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape)
-                    .clickable(onClick = onOpenSettings),
+                    .size(210.dp)
+                    .clickable(onClick = onMicClick),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Rounded.Settings, contentDescription = "Settings", tint = Color.White)
+                CosmicOrbCanvas(modifier = Modifier.fillMaxSize(), isSpeaking = isListening)
+            }
+
+            Text(
+                text = "Orb ya neeche Mic par tap karo — bolo ya poochho",
+                color = Color.White.copy(alpha = 0.72f),
+                fontSize = 13.sp
+            )
+
+            Spacer(Modifier.height(14.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                StatusPill(
+                    label = if (MayaAccessibilityService.isRunning()) "Accessibility ON" else "Accessibility OFF",
+                    active = MayaAccessibilityService.isRunning(),
+                    modifier = Modifier.weight(1f)
+                )
+                StatusPill(
+                    label = if (settings.eventAnnouncementsMaster) "Events ON" else "Events OFF",
+                    active = settings.eventAnnouncementsMaster,
+                    modifier = Modifier.weight(1f)
+                )
+                StatusPill(
+                    label = if (settings.voiceGuardianEnabled) "Guardian ON" else "Guardian OFF",
+                    active = settings.voiceGuardianEnabled,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            Spacer(Modifier.height(18.dp))
+
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                ActionTile("Maya Chat", "Text, Mic & Files", Icons.Rounded.Chat, Modifier.weight(1f), onOpenChat)
+                ActionTile("Craft Anything", "AI Mini-Apps", Icons.Rounded.AutoAwesome, Modifier.weight(1f), onOpenCraft)
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                ActionTile("MCP Hub", "$mcpCount servers", Icons.Rounded.Hub, Modifier.weight(1f), onOpenMcp)
+                ActionTile("Skills", "$skillsCount active", Icons.Rounded.Extension, Modifier.weight(1f), onOpenSkills)
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                ActionTile("REA Inspector", "APK & Device", Icons.Rounded.Security, Modifier.weight(1f), onOpenRea)
+                ActionTile("All Settings", "86-Screen Suite", Icons.Rounded.Build, Modifier.weight(1f), onOpenSettings)
             }
         }
 
-        Spacer(Modifier.height(16.dp))
-
-        Box(
-            modifier = Modifier
-                .size(230.dp)
-                .clickable {
-                    MayaForegroundService.speak(context, "Haan ${settings.callByName}, main sun rahi hoon.")
-                    onOpenChat()
-                },
-            contentAlignment = Alignment.Center
-        ) {
-            CosmicOrbCanvas(modifier = Modifier.fillMaxSize(), isSpeaking = false)
-        }
-
-        Text(
-            text = "Orb par tap karo ya baat karo",
-            color = Color.White.copy(alpha = 0.72f),
-            fontSize = 13.sp
+        MayaBottomBar(
+            currentRoute = "home",
+            isListening = isListening,
+            onNavigate = onNavigate,
+            onMicClick = onMicClick
         )
-
-        Spacer(Modifier.height(16.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            StatusPill(
-                label = if (MayaAccessibilityService.isRunning()) "Accessibility ON" else "Accessibility OFF",
-                active = MayaAccessibilityService.isRunning(),
-                modifier = Modifier.weight(1f)
-            )
-            StatusPill(
-                label = if (settings.eventAnnouncementsMaster) "Events ON" else "Events OFF",
-                active = settings.eventAnnouncementsMaster,
-                modifier = Modifier.weight(1f)
-            )
-            StatusPill(
-                label = if (settings.voiceGuardianEnabled) "Guardian ON" else "Guardian OFF",
-                active = settings.voiceGuardianEnabled,
-                modifier = Modifier.weight(1f)
-            )
-        }
-
-        Spacer(Modifier.height(20.dp))
-
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            ActionTile("Maya Chat", "Gemini + Yaadein", Icons.Rounded.Chat, Modifier.weight(1f), onOpenChat)
-            ActionTile("Craft Anything", "AI Mini-Apps", Icons.Rounded.AutoAwesome, Modifier.weight(1f), onOpenCraft)
-        }
-        Spacer(Modifier.height(12.dp))
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            ActionTile("MCP Hub", "$mcpCount servers", Icons.Rounded.Hub, Modifier.weight(1f), onOpenMcp)
-            ActionTile("Skills", "$skillsCount active", Icons.Rounded.Extension, Modifier.weight(1f), onOpenSkills)
-        }
-        Spacer(Modifier.height(12.dp))
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            ActionTile("REA Inspector", "APK & Device", Icons.Rounded.Security, Modifier.weight(1f), onOpenRea)
-            ActionTile("All Settings", "86-Screen Suite", Icons.Rounded.Build, Modifier.weight(1f), onOpenSettings)
-        }
-
-        Spacer(Modifier.height(16.dp))
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
-                .background(Brush.linearGradient(listOf(MayaColors.BlueStart, MayaColors.BlueEnd)))
-                .clickable(onClick = onOpenChat)
-                .padding(vertical = 14.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Mic, contentDescription = null, tint = Color.White)
-                Spacer(Modifier.width(8.dp))
-                Text("Maya se baat karo", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-            }
-        }
     }
 }
 

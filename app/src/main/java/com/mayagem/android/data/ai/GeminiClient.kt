@@ -8,7 +8,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
@@ -23,10 +22,18 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.util.concurrent.TimeUnit
 
+data class ChatAttachment(
+    val name: String,
+    val mimeType: String,
+    val base64Data: String? = null,
+    val textContent: String? = null
+)
+
 data class ChatMessage(
     val id: String = java.util.UUID.randomUUID().toString(),
     val role: String, // "user" or "maya"
     val text: String,
+    val attachmentName: String? = null,
     val toolUsed: String? = null,
     val timestamp: Long = System.currentTimeMillis()
 )
@@ -45,11 +52,12 @@ class GeminiClient {
         settings: MayaSettingsState,
         memories: List<YaadEntry>,
         activeSkills: List<SkillDefinition>,
-        mcpTools: List<McpToolInfo>
+        mcpTools: List<McpToolInfo>,
+        attachment: ChatAttachment? = null
     ): String = withContext(Dispatchers.IO) {
         val apiKey = settings.geminiApiKey.trim()
         if (apiKey.isEmpty()) {
-            return@withContext buildOfflineSmartReply(userPrompt, settings, activeSkills, mcpTools)
+            return@withContext buildOfflineSmartReply(userPrompt, settings, activeSkills, mcpTools, attachment)
         }
 
         val systemPrompt = buildString {
@@ -66,6 +74,14 @@ class GeminiClient {
             if (mcpTools.isNotEmpty()) {
                 appendLine("\n[Available MCP Tools]:")
                 mcpTools.take(15).forEach { appendLine("- ${it.serverName}/${it.name}: ${it.description}") }
+            }
+        }
+
+        val finalUserText = buildString {
+            append(userPrompt)
+            if (attachment?.textContent != null) {
+                appendLine("\n\n[Attached File: ${attachment.name}]")
+                append(attachment.textContent.take(8000))
             }
         }
 
@@ -87,7 +103,15 @@ class GeminiClient {
                 addJsonObject {
                     put("role", "user")
                     putJsonArray("parts") {
-                        addJsonObject { put("text", userPrompt) }
+                        addJsonObject { put("text", finalUserText) }
+                        if (attachment?.base64Data != null) {
+                            addJsonObject {
+                                putJsonObject("inline_data") {
+                                    put("mime_type", attachment.mimeType)
+                                    put("data", attachment.base64Data)
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -122,7 +146,7 @@ class GeminiClient {
         if (apiKey.isBlank()) {
             return@withContext defaultCraftedHtml(prompt)
         }
-        val sys = "You are Craft Anything inside MayaGem. Output ONLY a complete, self-contained single-file HTML5 document with inline CSS and JS that fulfills the user request. No markdown fences, no explanation."
+        val sys = "You are Craft Anything inside MayaGem. Output ONLY a complete, self-contained single-file HTML5 document with inline CSS and JS that fulfills the user request. You can call window.MayaBridge?.speak(text) or window.MayaBridge?.toast(text) for native Android TTS/Toast. No markdown fences, no explanation."
         val payload = buildJsonObject {
             putJsonObject("system_instruction") {
                 putJsonArray("parts") { addJsonObject { put("text", sys) } }
@@ -157,13 +181,15 @@ class GeminiClient {
         prompt: String,
         settings: MayaSettingsState,
         skills: List<SkillDefinition>,
-        mcpTools: List<McpToolInfo>
+        mcpTools: List<McpToolInfo>,
+        attachment: ChatAttachment?
     ): String {
         return buildString {
-            appendLine("Hey ${settings.callByName}! Abhi Gemini API key set nahi hai, isliye main local mode me bol rahi hoon.")
-            appendLine("Settings -> Personal -> Gemini key me apni key daalo to full AI + Craft Anything live ho jayega.")
+            appendLine("Hey ${settings.callByName}! Abhi Gemini API key set nahi hai, isliye local mode active hai.")
+            appendLine("Tip: 'torch on', 'youtube lofi', 'open settings', 'screen padho' jaise commands bina API key ke bhi chalte hain!")
+            if (attachment != null) appendLine("Attached: ${attachment.name}")
             appendLine("Active Skills: ${skills.size} | MCP Tools: ${mcpTools.size}")
-            append("Tumne kaha: \"$prompt\"")
+            append("Settings -> Personal & Gemini Key me key daalo to full AI + Multimodal Vision live ho jayega.")
         }
     }
 
@@ -184,7 +210,7 @@ class GeminiClient {
             <h2>Crafted Mini-App</h2>
             <p>Prompt: <strong>$title</strong></p>
             <p id="status">Ready in MayaGem WebView Sandbox.</p>
-            <button onclick="document.getElementById('status').innerText='Action executed at ' + new Date().toLocaleTimeString()">Test Action</button>
+            <button onclick="document.getElementById('status').innerText='Executed at ' + new Date().toLocaleTimeString(); window.MayaBridge && window.MayaBridge.speak('Crafted app action complete');">Test + Speak</button>
           </div>
         </body>
         </html>
